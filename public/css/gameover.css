@@ -1,0 +1,69 @@
+.results {
+  min-height: 100vh;
+  display: grid;
+  align-content: center;
+  gap: 20px;
+}
+
+.result-title {
+  color: var(--gold);
+  text-align: center;
+  animation: flicker 1.8s infinite;
+}
+
+.result-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.result-card {
+  padding: 22px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  border: 2px solid var(--muted);
+  padding: 8px;
+  text-align: center;
+}
+
+th {
+  color: var(--gold);
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  45% {
+    opacity: 0.72;
+  }
+
+  48% {
+    opacity: 1;
+  }
+
+  52% {
+    opacity: 0.55;
+  }
+}
+
+@media (max-width: 900px) {
+  .result-grid {
+    grid-template-columns: 1fr;
+  }
+}

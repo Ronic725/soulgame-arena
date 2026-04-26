@@ -1,0 +1,10 @@
+{
+  "ronald": {
+    "username": "Ronald",
+    "passwordHash": "$2b$10$46aFWrUSHgPkkdb4Xk/92O9RZuhvX3n6tx3DUp/oGz7GrYHQkXZ/u"
+  },
+  "berry": {
+    "username": "Berry",
+    "passwordHash": "$2b$10$Xt7okUBs2xQdgIo2KQ2bfeK4vIMRYgAxfxSxxPcgVsQAAlLe3SuNq"
+  }
+}

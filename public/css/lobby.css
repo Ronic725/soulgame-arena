@@ -1,0 +1,34 @@
+.game-page {
+  background: #101529;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.topbar h1 {
+  margin: 0;
+  color: var(--accent-blue);
+  font-size: 24px;
+}
+
+.canvas-frame {
+  position: relative;
+  padding: 10px;
+  overflow: hidden;
+}
+
+#lobbyCanvas {
+  display: block;
+  width: 100%;
+  background: #3a7d3f;
+}
+
+.floating-help {
+  margin-top: 14px;
+  color: var(--muted);
+}

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Soulbound Arena - Lobby</title>
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/lobby.css" />
+  </head>
+  <body class="game-page">
+    <div class="desktop-required">
+      <div>
+        <h1 class="pixel-title">Desktop Required</h1>
+        <p>Soulbound Arena needs a keyboard and a wider screen.</p>
+      </div>
+    </div>
+
+    <main class="page-shell">
+      <header class="topbar">
+        <h1 class="pixel-title">HKUST Soul Lobby</h1>
+        <div id="lobbyStatus" class="status-line">Connecting...</div>
+      </header>
+
+      <section class="canvas-frame panel">
+        <canvas id="lobbyCanvas" width="1200" height="700"></canvas>
+      </section>
+      <p class="floating-help">Move with WASD or Arrow keys. Step into the glowing ARENA when ready.</p>
+    </main>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/js/socket-client.js"></script>
+    <script src="/js/lobby.js"></script>
+  </body>
+</html>

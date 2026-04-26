@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Soulbound Arena - Game Over</title>
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/gameover.css" />
+  </head>
+  <body>
+    <div class="desktop-required">
+      <div>
+        <h1 class="pixel-title">Desktop Required</h1>
+        <p>Soulbound Arena needs a keyboard and a wider screen.</p>
+      </div>
+    </div>
+
+    <main class="page-shell results">
+      <h1 id="resultTitle" class="pixel-title result-title">GAME OVER</h1>
+
+      <section class="result-grid">
+        <div class="panel result-card">
+          <h2 class="pixel-title">Match Stats</h2>
+          <div id="matchResult"></div>
+          <table>
+            <thead>
+              <tr>
+                <th>Stat</th>
+                <th id="p1Name">Player 1</th>
+                <th id="p2Name">Player 2</th>
+              </tr>
+            </thead>
+            <tbody id="statsBody"></tbody>
+          </table>
+        </div>
+
+        <div class="panel result-card">
+          <h2 class="pixel-title">Scoreboard</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Player</th>
+                <th>W</th>
+                <th>L</th>
+              </tr>
+            </thead>
+            <tbody id="scoreboardBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button id="playAgainButton" type="button">Play Again</button>
+        <button id="mainMenuButton" type="button">Main Menu</button>
+      </div>
+    </main>
+
+    <script src="/js/gameover.js"></script>
+  </body>
+</html>

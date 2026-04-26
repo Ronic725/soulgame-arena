@@ -1,0 +1,29 @@
+.battle-layout {
+  display: grid;
+  gap: 14px;
+}
+
+.battle-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.battle-header h1 {
+  margin: 0;
+  color: var(--accent);
+  font-size: 22px;
+}
+
+#battleCanvas {
+  display: block;
+  margin: 0 auto;
+  background: #050509;
+}
+
+.battle-message {
+  min-height: 30px;
+  text-align: center;
+  color: var(--gold);
+}

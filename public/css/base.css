@@ -1,0 +1,120 @@
+@import url("https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap");
+
+:root {
+  --bg: #1a1a2e;
+  --panel: #0f1022;
+  --panel-soft: #242449;
+  --accent: #e94560;
+  --accent-blue: #4fc3f7;
+  --gold: #ffd166;
+  --text: #f7f7ff;
+  --muted: #b7b7d8;
+  --danger: #ff3864;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  color: var(--text);
+  background: radial-gradient(circle at 50% 0%, #22224d, var(--bg) 42%, #090914);
+  font-family: "VT323", monospace;
+  font-size: 22px;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  border: 3px solid var(--text);
+  color: var(--text);
+  background: var(--accent);
+  padding: 0.55rem 0.9rem;
+  cursor: pointer;
+  text-transform: uppercase;
+  box-shadow: 5px 5px 0 #000;
+}
+
+button:disabled {
+  cursor: wait;
+  filter: grayscale(0.8);
+  opacity: 0.7;
+}
+
+input {
+  width: 100%;
+  padding: 0.55rem;
+  border: 2px solid var(--muted);
+  color: var(--text);
+  background: #080812;
+}
+
+.pixel-title {
+  font-family: "Press Start 2P", system-ui;
+  line-height: 1.45;
+  letter-spacing: 2px;
+  text-shadow: 4px 4px 0 #000;
+}
+
+.page-shell {
+  width: min(1180px, calc(100vw - 32px));
+  margin: 0 auto;
+  padding: 28px 0;
+}
+
+.panel {
+  border: 4px solid var(--text);
+  background: rgba(15, 16, 34, 0.92);
+  box-shadow: 8px 8px 0 #000;
+}
+
+.status-line {
+  min-height: 1.2em;
+  color: var(--gold);
+}
+
+.hidden {
+  display: none !important;
+}
+
+.desktop-required {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: #090914;
+  text-align: center;
+}
+
+canvas {
+  image-rendering: pixelated;
+  max-width: 100%;
+}
+
+@media (max-width: 767px) {
+  .desktop-required {
+    display: flex;
+  }
+
+  main,
+  .page-shell {
+    filter: blur(3px);
+  }
+}

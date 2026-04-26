@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Soulbound Arena</title>
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/home.css" />
+  </head>
+  <body class="home-page">
+    <div class="desktop-required">
+      <div>
+        <h1 class="pixel-title">Desktop Required</h1>
+        <p>Soulbound Arena needs a keyboard and a wider screen.</p>
+      </div>
+    </div>
+
+    <main class="page-shell hero">
+      <section>
+        <h1 class="pixel-title logo">SOULBOUND<br />ARENA</h1>
+        <p>Two souls enter. One survives the void.</p>
+        <div class="campus-silhouette" aria-hidden="true"></div>
+        <section class="rules panel">
+          <h2 class="pixel-title">Rules</h2>
+          <ul>
+            <li>Dodge incoming boss attacks</li>
+            <li>Send attacks to your opponent</li>
+            <li>Last soul standing wins!</li>
+            <li>Press C to toggle Cheat Mode</li>
+          </ul>
+        </section>
+      </section>
+
+      <section class="auth-card panel">
+        <div id="authArea">
+          <div class="tabs">
+            <button id="registerTab" class="tab active" type="button">Register</button>
+            <button id="loginTab" class="tab" type="button">Sign In</button>
+          </div>
+
+          <form id="registerForm" class="auth-form">
+            <input name="username" autocomplete="username" placeholder="Username" required />
+            <input name="password" type="password" autocomplete="new-password" placeholder="Password" required />
+            <input name="confirmPassword" type="password" autocomplete="new-password" placeholder="Confirm password" required />
+            <button type="submit">Create Soul</button>
+          </form>
+
+          <form id="loginForm" class="auth-form hidden">
+            <input name="username" autocomplete="username" placeholder="Username" required />
+            <input name="password" type="password" autocomplete="current-password" placeholder="Password" required />
+            <button type="submit">Enter Arena</button>
+          </form>
+        </div>
+
+        <div id="sessionArea" class="session-card hidden">
+          <h2 id="welcomeText" class="pixel-title"></h2>
+          <button id="findMatchButton" type="button">Find Match</button>
+          <button id="logoutButton" type="button">Log Out</button>
+        </div>
+
+        <p id="statusLine" class="status-line"></p>
+      </section>
+    </main>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/js/socket-client.js"></script>
+    <script src="/js/auth.js"></script>
+  </body>
+</html>
