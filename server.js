@@ -9,7 +9,7 @@ const { Server } = require('socket.io');
 const { registerSocketHandlers } = require('./src/socketHandler');
 const { users, scoreboard, ensureScoreboardEntry } = require('./src/gameState');
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 8000;
 const JWT_SECRET = process.env.JWT_SECRET || 'soulbound-arena-dev-secret';
 const TOKEN_TTL = '12h';
 const USERS_FILE = path.join(__dirname, 'data', 'users.json');
@@ -78,8 +78,8 @@ function validateCredentials(username, password) {
     return 'Username must be 3-16 characters using letters, numbers, _ or -.';
   }
 
-  if (password.length < 4 || password.length > 64) {
-    return 'Password must be 4-64 characters.';
+  if (password.length < 4 || password.length > 10) {
+    return 'Password must be 4-10 characters.';
   }
 
   return null;

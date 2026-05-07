@@ -61,14 +61,22 @@ function createRoom(socketA, socketB) {
     phase: 'lobby',
     createdAt: Date.now(),
     ready: new Set(),
-    npcTimer: null,
     battleTimer: null,
     transitionTimer: null,
+    turnTimer: null,
+    roundTimer: null,
     battleStartedAt: null,
     transitionUntil: 0,
     transitioningPlayers: new Set(),
     ended: false,
-    lastPatternAt: 0
+    turnNumber: 0,
+    turnDeadline: 0,
+    turnDurationMs: 15000,
+    maxTurns: 6,
+    pendingActions: new Map(),
+    lastRound: null,
+    rematchReady: new Set(),
+    cleanupTimer: null
   };
 
   rooms.set(roomId, room);
@@ -89,11 +97,18 @@ function createPlayer(socket, playerIndex, x, y) {
     direction: 'down',
     frame: 0,
     soul: { x: 142, y: 142, vx: 0, vy: 0 },
+    actionsRemaining: {
+      attack: 3,
+      defend: 1,
+      dodge: 1
+    },
     stats: {
       finalHP: 100,
       damageTaken: 0,
       attacksSent: 0,
       attacksDodged: 0,
+      defendsUsed: 0,
+      staysUsed: 0,
       cheatUsed: false
     }
   };
@@ -193,7 +208,6 @@ function cleanupRoom(roomId) {
   if (room.npcTimer) {
     clearTimeout(room.npcTimer);
   }
-
   if (room.battleTimer) {
     clearTimeout(room.battleTimer);
   }
@@ -202,7 +216,23 @@ function cleanupRoom(roomId) {
     clearTimeout(room.transitionTimer);
   }
 
-  room.players.forEach((player) => socketToRoom.delete(player.socketId));
+  if (room.turnTimer) {
+    clearTimeout(room.turnTimer);
+  }
+
+  if (room.roundTimer) {
+    clearTimeout(room.roundTimer);
+  }
+
+  if (room.cleanupTimer) {
+    clearTimeout(room.cleanupTimer);
+  }
+
+  room.players.forEach((player) => {
+    if (socketToRoom.get(player.socketId) === roomId) {
+      socketToRoom.delete(player.socketId);
+    }
+  });
   rooms.delete(roomId);
 }
 
@@ -212,6 +242,7 @@ module.exports = {
   rooms,
   waitingQueue,
   socketToRoom,
+  createRoom,
   ensureScoreboardEntry,
   enqueueSocket,
   removeFromQueue,

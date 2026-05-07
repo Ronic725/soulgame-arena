@@ -3,6 +3,63 @@
   gap: 14px;
 }
 
+.instruction-modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 5, 9, 0.74);
+  z-index: 20;
+}
+
+.instruction-modal.hidden {
+  display: none;
+}
+
+.instruction-card {
+  width: min(920px, 100%);
+  display: grid;
+  gap: 16px;
+}
+
+.instruction-card h2,
+.instruction-card h3 {
+  margin: 0;
+}
+
+.instruction-lead {
+  margin: 0;
+  color: var(--text);
+}
+
+.instruction-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.instruction-grid ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--text);
+}
+
+.instruction-grid li {
+  margin-bottom: 8px;
+}
+
+.instruction-close {
+  justify-self: center;
+  min-width: 220px;
+  padding: 12px 18px;
+  border: 2px solid rgba(255, 209, 102, 0.85);
+  background: linear-gradient(180deg, rgba(233, 69, 96, 0.42), rgba(5, 5, 9, 0.95));
+  color: #f7f7ff;
+  font: inherit;
+  cursor: pointer;
+}
+
 .battle-header {
   display: flex;
   justify-content: space-between;
@@ -26,4 +83,59 @@
   min-height: 30px;
   text-align: center;
   color: var(--gold);
+}
+
+.turn-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.turn-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.turn-action {
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, rgba(79, 195, 247, 0.18), rgba(5, 5, 9, 0.92));
+  color: #f7f7ff;
+  padding: 12px 10px;
+  font-family: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.turn-action:hover:not(:disabled),
+.turn-action.selected {
+  transform: translateY(-2px);
+  border-color: rgba(255, 209, 102, 0.95);
+  background: linear-gradient(180deg, rgba(233, 69, 96, 0.34), rgba(5, 5, 9, 0.95));
+}
+
+.turn-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.turn-action.spent {
+  border-color: rgba(233, 69, 96, 0.45);
+  background: linear-gradient(180deg, rgba(80, 14, 26, 0.48), rgba(5, 5, 9, 0.94));
+}
+
+.turn-info {
+  min-height: 24px;
+  text-align: center;
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .turn-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .instruction-grid {
+    grid-template-columns: 1fr;
+  }
 }

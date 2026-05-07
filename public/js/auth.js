@@ -8,11 +8,20 @@ const welcomeText = document.getElementById('welcomeText');
 const findMatchButton = document.getElementById('findMatchButton');
 const logoutButton = document.getElementById('logoutButton');
 const statusLine = document.getElementById('statusLine');
+const homeAudio = new Audio('/assets/audio/lobby-bgm.mp3');
 
 let socket;
+let homeAudioUnlocked = false;
 
 function setStatus(message) {
   statusLine.textContent = message || '';
+}
+
+function unlockHomeAudio() {
+  homeAudioUnlocked = true;
+  homeAudio.loop = true;
+  homeAudio.volume = 0.35;
+  homeAudio.play().catch(() => {});
 }
 
 function showTab(tab) {
@@ -57,7 +66,7 @@ function bindSocket() {
   if (!socket || socket._sbaAuthBound) return;
   socket._sbaAuthBound = true;
 
-  socket.on('queueJoined', () => setStatus('Searching for a worthy soul...'));
+  socket.on('queueJoined', () => setStatus('Searching for a worthy soul...(This game need two players. You are still waiting for another player to enter the lobby and battle)'));
   socket.on('matchFound', ({ roomId, playerIndex, players }) => {
     sessionStorage.setItem('sba_room', roomId);
     sessionStorage.setItem('sba_playerIndex', String(playerIndex));
@@ -109,6 +118,7 @@ loginForm.addEventListener('submit', async (event) => {
 });
 
 findMatchButton.addEventListener('click', () => {
+  unlockHomeAudio();
   socket = SBA.getSocket();
   bindSocket();
   findMatchButton.disabled = true;
@@ -120,5 +130,12 @@ logoutButton.addEventListener('click', () => {
   SBA.clearSession();
   window.location.reload();
 });
+
+window.addEventListener('pointerdown', () => {
+  if (!homeAudioUnlocked) unlockHomeAudio();
+}, { once: true });
+window.addEventListener('keydown', () => {
+  if (!homeAudioUnlocked) unlockHomeAudio();
+}, { once: true });
 
 refreshSession();

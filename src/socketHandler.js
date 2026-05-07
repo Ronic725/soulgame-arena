@@ -10,18 +10,13 @@ const {
   applyDamage,
   updateScoreboard,
   serializeRoomStats,
-  cleanupRoom
+  cleanupRoom,
+  createRoom
 } = require('./gameState');
-const { generateSeed, pickPattern, nextDelayMs, generatePatternPayload } = require('./attackPatterns');
 
-const BATTLE_LENGTH_MS = 60000;
 const BATTLE_TRANSITION_GRACE_MS = 8000;
-const BATTLE_BOX_X = { 1: 70, 2: 430 };
-const BATTLE_BOX_Y = 190;
-const SOUL_SIZE = 16;
-const PLAYER_PROJECTILE_SIZE = 14;
-const PLAYER_PROJECTILE_SPEED = 320;
-
+const ROUND_REVEAL_MS = 1000;
+const ACTIONS = new Set(['attack', 'defend', 'dodge', 'stay']);
 function registerSocketHandlers(io) {
   io.on('connection', (socket) => {
     socket.emit('connected', { socketId: socket.id, username: socket.username });
@@ -51,6 +46,54 @@ function registerSocketHandlers(io) {
       }
     });
 
+    socket.on('requestRematch', ({ roomId } = {}) => {
+      const room = getRoom(roomId);
+      const player = room ? rebindPlayerSocket(room, socket.username, socket.id) : null;
+      if (!room || !player || room.phase !== 'gameover' || room.ended !== true) {
+        socket.emit('rematchError', { error: 'Rematch is no longer available.' });
+        return;
+      }
+
+      socket.join(room.id);
+      room.rematchReady.add(player.playerIndex);
+      io.to(room.id).emit('rematchStatus', {
+        readyPlayers: Array.from(room.rematchReady).sort((a, b) => a - b)
+      });
+
+      if (room.rematchReady.size !== room.players.length) {
+        return;
+      }
+
+      const sockets = room.players
+        .map((entry) => io.sockets.sockets.get(entry.socketId))
+        .filter(Boolean);
+
+      if (sockets.length !== room.players.length) {
+        socket.emit('rematchError', { error: 'Both players must be connected to restart.' });
+        return;
+      }
+
+      if (room.cleanupTimer) {
+        clearTimeout(room.cleanupTimer);
+        room.cleanupTimer = null;
+      }
+
+      const nextRoom = createRoom(sockets[0], sockets[1]);
+      nextRoom.players.forEach((entry) => {
+        const playerSocket = io.sockets.sockets.get(entry.socketId);
+        if (!playerSocket) return;
+
+        playerSocket.join(nextRoom.id);
+        playerSocket.emit('matchFound', {
+          roomId: nextRoom.id,
+          playerIndex: entry.playerIndex,
+          players: publicPlayers(nextRoom)
+        });
+      });
+
+      cleanupRoom(room.id);
+    });
+
     socket.on('leaveQueue', () => {
       removeFromQueue(socket.id);
       socket.emit('queueLeft');
@@ -68,18 +111,13 @@ function registerSocketHandlers(io) {
       if (room.phase === 'battle') {
         room.transitioningPlayers.delete(player.playerIndex);
       }
+
       socket.to(room.id).emit('playerJoinedRoom', {
         playerIndex: player.playerIndex,
         players: publicPlayers(room)
       });
-      socket.emit('roomState', {
-        roomId: room.id,
-        phase: room.phase,
-        startedAt: room.battleStartedAt,
-        durationMs: BATTLE_LENGTH_MS,
-        playerIndex: player.playerIndex,
-        players: publicPlayers(room)
-      });
+
+      socket.emit('roomState', serializeRoomState(room, player.playerIndex));
     });
 
     socket.on('playerMove', (data = {}) => {
@@ -117,90 +155,37 @@ function registerSocketHandlers(io) {
       }
     });
 
-    socket.on('soulMove', (data = {}) => {
-      const room = getRoom(data.roomId) || getRoomBySocket(socket.id);
+    socket.on('submitTurnAction', ({ roomId, action, cheatBoost } = {}) => {
+      const room = getRoom(roomId) || getRoomBySocket(socket.id);
       const player = getPlayer(room, socket.id);
-      if (!room || !player || room.phase !== 'battle') return;
+      if (!room || !player || room.phase !== 'battle' || !room.turnDeadline) return;
 
-      player.soul = {
-        x: clampNumber(data.x, 0, 284, player.soul.x),
-        y: clampNumber(data.y, 0, 284, player.soul.y),
-        vx: clampNumber(data.vx, -600, 600, 0),
-        vy: clampNumber(data.vy, -600, 600, 0)
-      };
-
-      socket.to(room.id).emit('opponentMove', {
-        playerIndex: player.playerIndex,
-        ...player.soul
-      });
-    });
-
-    socket.on('sendAttack', (data = {}) => {
-      const room = getRoom(data.roomId) || getRoomBySocket(socket.id);
-      const player = getPlayer(room, socket.id);
-      const opponent = getOpponent(room, socket.id);
-      if (!room || !player || !opponent || room.phase !== 'battle') return;
-
-      player.stats.attacksSent += 1;
-      const seed = generateSeed();
-      const damage = data.cheatActive ? 12 : 8;
-      const shooterBoxX = BATTLE_BOX_X[player.playerIndex];
-      const targetBoxX = BATTLE_BOX_X[opponent.playerIndex];
-      const direction = targetBoxX > shooterBoxX ? 1 : -1;
-      const shooterCenterX = shooterBoxX + player.soul.x + SOUL_SIZE / 2;
-      const shooterCenterY = BATTLE_BOX_Y + player.soul.y + SOUL_SIZE / 2;
-
-      io.to(room.id).emit('attackIncoming', {
-        x: shooterCenterX - PLAYER_PROJECTILE_SIZE / 2,
-        y: shooterCenterY - PLAYER_PROJECTILE_SIZE / 2,
-        vx: direction * PLAYER_PROJECTILE_SPEED,
-        vy: 0,
-        width: PLAYER_PROJECTILE_SIZE,
-        height: PLAYER_PROJECTILE_SIZE,
-        shooterId: player.playerIndex,
-        targetId: opponent.playerIndex,
-        damage,
-        seed
-      });
-
-      io.to(player.socketId).emit('attackSent', { attacksSent: player.stats.attacksSent });
-    });
-
-    socket.on('takeDamage', (data = {}) => {
-      const room = getRoom(data.roomId) || getRoomBySocket(socket.id);
-      const player = getPlayer(room, socket.id);
-      if (!room || !player || room.phase !== 'battle') return;
-
-      if (data.cheatActive) {
-        player.stats.cheatUsed = true;
-        io.to(room.id).emit('playerHit', {
-          playerId: player.playerIndex,
-          newHP: player.hp,
-          source: data.source || 'cheat-block'
-        });
+      const normalizedAction = normalizeAction(action);
+      if (!normalizedAction) {
+        socket.emit('turnError', { error: 'Unknown action.' });
         return;
       }
 
-      const updated = applyDamage(room, player.playerIndex, data.amount);
-      if (!updated) return;
+      const availabilityError = validateActionAvailability(player, normalizedAction);
+      if (availabilityError) {
+        socket.emit('turnError', { error: availabilityError });
+        return;
+      }
 
-      io.to(room.id).emit('playerHit', {
-        playerId: updated.playerIndex,
-        newHP: updated.hp,
-        source: data.source || 'unknown'
+      room.pendingActions.set(player.playerIndex, {
+        action: normalizedAction,
+        cheatBoost: Boolean(cheatBoost)
+      });
+      if (cheatBoost) {
+        player.stats.cheatUsed = true;
+      }
+      socket.emit('turnActionAccepted', { action: normalizedAction, turnNumber: room.turnNumber });
+      io.to(room.id).emit('turnProgress', {
+        playersSubmitted: Array.from(room.pendingActions.keys()).sort((a, b) => a - b)
       });
 
-      if (updated.hp <= 0) {
-        const winner = getOpponent(room, updated.socketId);
-        finishGame(io, room, winner ? winner.playerIndex : null, 'hp');
-      }
-    });
-
-    socket.on('attackDodged', ({ roomId } = {}) => {
-      const room = getRoom(roomId) || getRoomBySocket(socket.id);
-      const player = getPlayer(room, socket.id);
-      if (room && player) {
-        player.stats.attacksDodged += 1;
+      if (room.pendingActions.size === room.players.length) {
+        resolveTurn(io, room, 'submitted');
       }
     });
 
@@ -266,12 +251,16 @@ function startBattle(io, room) {
   room.battleStartedAt = Date.now();
   room.transitionUntil = room.battleStartedAt + BATTLE_TRANSITION_GRACE_MS;
   room.transitioningPlayers = new Set(room.players.map((player) => player.playerIndex));
+  room.turnNumber = 0;
+  room.pendingActions.clear();
+  room.lastRound = null;
 
   io.to(room.id).emit('battleStart', {
     roomId: room.id,
     players: publicPlayers(room),
     startedAt: room.battleStartedAt,
-    durationMs: BATTLE_LENGTH_MS
+    maxTurns: room.maxTurns,
+    turnDurationMs: room.turnDurationMs
   });
 
   room.transitionTimer = setTimeout(() => {
@@ -283,43 +272,198 @@ function startBattle(io, room) {
     finishGame(io, activeRoom, winner ? winner.playerIndex : null, 'disconnect');
   }, BATTLE_TRANSITION_GRACE_MS);
 
-  scheduleNpcAttack(io, room);
-  room.battleTimer = setTimeout(() => {
-    const activeRoom = getRoom(room.id);
-    if (!activeRoom || activeRoom.ended) return;
-
-    const [p1, p2] = activeRoom.players;
-    let winner = null;
-    if (p1.hp > p2.hp) winner = p1.playerIndex;
-    if (p2.hp > p1.hp) winner = p2.playerIndex;
-    finishGame(io, activeRoom, winner, 'timer');
-  }, BATTLE_LENGTH_MS);
+  beginTurn(io, room);
 }
 
-function scheduleNpcAttack(io, room) {
-  if (room.ended || room.phase !== 'battle') return;
+function beginTurn(io, room) {
+  if (!room || room.ended || room.phase !== 'battle') return;
 
-  room.npcTimer = setTimeout(() => {
+  if (room.turnTimer) {
+    clearTimeout(room.turnTimer);
+    room.turnTimer = null;
+  }
+
+  room.turnNumber += 1;
+  room.pendingActions = new Map();
+  room.turnDeadline = Date.now() + room.turnDurationMs;
+
+  io.to(room.id).emit('turnStarted', {
+    turnNumber: room.turnNumber,
+    turnDurationMs: room.turnDurationMs,
+    turnDeadline: room.turnDeadline,
+    players: publicPlayers(room)
+  });
+
+  room.turnTimer = setTimeout(() => {
     const activeRoom = getRoom(room.id);
     if (!activeRoom || activeRoom.ended || activeRoom.phase !== 'battle') return;
+    resolveTurn(io, activeRoom, 'timeout');
+  }, room.turnDurationMs + 25);
+}
 
-    const pattern = pickPattern();
-    const seed = generateSeed();
-    const payload = generatePatternPayload(pattern, seed);
-    activeRoom.lastPatternAt = Date.now();
+function resolveTurn(io, room, resolutionType) {
+  if (!room || room.ended || room.phase !== 'battle') return;
 
-    io.to(activeRoom.id).emit('npcAttack', {
-      ...payload,
-      timestamp: activeRoom.lastPatternAt
-    });
+  if (room.turnTimer) {
+    clearTimeout(room.turnTimer);
+    room.turnTimer = null;
+  }
 
-    scheduleNpcAttack(io, activeRoom);
-  }, nextDelayMs());
+  room.turnDeadline = 0;
+
+  const round = buildRoundResult(room, resolutionType);
+  room.lastRound = round;
+
+  io.to(room.id).emit('turnResolved', round);
+
+  const winner = findWinner(room);
+  if (winner !== undefined) {
+    finishGame(io, room, winner, winner ? 'hp' : 'draw');
+    return;
+  }
+
+  if (room.turnNumber >= room.maxTurns) {
+    finishGame(io, room, decideWinnerByHp(room), 'turn-limit');
+    return;
+  }
+
+  room.roundTimer = setTimeout(() => {
+    const activeRoom = getRoom(room.id);
+    if (!activeRoom || activeRoom.ended) return;
+    beginTurn(io, activeRoom);
+  }, ROUND_REVEAL_MS);
+}
+
+function buildRoundResult(room, resolutionType) {
+  const p1 = getPlayer(room, 1);
+  const p2 = getPlayer(room, 2);
+  const entry1 = room.pendingActions.get(1) || { action: 'stay', cheatBoost: false };
+  const entry2 = room.pendingActions.get(2) || { action: 'stay', cheatBoost: false };
+  const a1 = entry1.action;
+  const a2 = entry2.action;
+  const players = [p1, p2];
+  const actions = { 1: a1, 2: a2 };
+  const cheatBoost = { 1: Boolean(entry1.cheatBoost), 2: Boolean(entry2.cheatBoost) };
+  const beforeHp = { 1: p1.hp, 2: p2.hp };
+  const damage = { 1: 0, 2: 0 };
+  const blocked = { 1: false, 2: false };
+  const dodged = { 1: false, 2: false };
+  const statuses = { 1: [], 2: [] };
+  const log = [];
+
+  players.forEach((player) => {
+    const action = actions[player.playerIndex];
+    if (action === 'attack') {
+      player.actionsRemaining.attack = Math.max(0, player.actionsRemaining.attack - 1);
+      player.stats.attacksSent += 1;
+    } else if (action === 'defend') {
+      player.actionsRemaining.defend = Math.max(0, player.actionsRemaining.defend - 1);
+      player.stats.defendsUsed += 1;
+      statuses[player.playerIndex].push('Raised a shield.');
+      log.push(`${player.username} braced for impact.`);
+    } else if (action === 'dodge') {
+      player.actionsRemaining.dodge = Math.max(0, player.actionsRemaining.dodge - 1);
+      statuses[player.playerIndex].push('Prepared a quick sidestep.');
+      log.push(`${player.username} looked for an opening to evade.`);
+    }
+    if (action === 'stay') {
+      player.stats.staysUsed += 1;
+      statuses[player.playerIndex].push('Stayed still and watched closely.');
+      log.push(`${player.username} stayed calm and conserved energy.`);
+    }
+  });
+
+  const attackEvents = [
+    resolveAttack(p1, p2, a1, a2, cheatBoost[1], blocked, dodged, statuses, log),
+    resolveAttack(p2, p1, a2, a1, cheatBoost[2], blocked, dodged, statuses, log)
+  ].filter(Boolean);
+
+  attackEvents.forEach(({ target, amount }) => {
+    const updated = applyDamage(room, target.playerIndex, amount);
+    if (updated) {
+      damage[target.playerIndex] += amount;
+    }
+  });
+
+  players.forEach((player) => {
+    player.stats.finalHP = player.hp;
+  });
+
+  return {
+    turnNumber: room.turnNumber,
+    resolutionType,
+    players: room.players.map((player) => ({
+      playerIndex: player.playerIndex,
+      username: player.username,
+      hp: player.hp,
+      beforeHp: beforeHp[player.playerIndex],
+      action: actions[player.playerIndex],
+      cheatBoost: cheatBoost[player.playerIndex],
+      damageTaken: damage[player.playerIndex],
+      blocked: blocked[player.playerIndex],
+      dodged: dodged[player.playerIndex],
+      actionsRemaining: { ...player.actionsRemaining },
+      statuses: statuses[player.playerIndex]
+    })),
+    log
+  };
+}
+
+function resolveAttack(attacker, defender, attackerAction, defenderAction, cheatBoost, blocked, dodged, statuses, log) {
+  if (attackerAction !== 'attack') return null;
+
+  const baseDamage = cheatBoost ? 48 : 24;
+  if (cheatBoost) {
+    statuses[attacker.playerIndex].push('Cheat power doubled the strike.');
+  }
+  if (defenderAction === 'dodge') {
+    defender.stats.attacksDodged += 1;
+    dodged[defender.playerIndex] = true;
+    statuses[defender.playerIndex].push('Dodged the attack completely.');
+    log.push(`${attacker.username}${cheatBoost ? ' unleashed a boosted strike,' : ' lunged,'} but ${defender.username} dodged cleanly.`);
+    return null;
+  }
+
+  if (defenderAction === 'defend') {
+    const reduced = cheatBoost ? 16 : 8;
+    blocked[defender.playerIndex] = true;
+    statuses[defender.playerIndex].push('Reduced the hit with a shield.');
+    log.push(`${attacker.username}${cheatBoost ? ' used a cheat boost,' : ' attacked,'} but ${defender.username} defended and only lost ${reduced} HP.`);
+    return { target: defender, amount: reduced };
+  }
+
+  if (defenderAction === 'stay') {
+    statuses[defender.playerIndex].push('Was hit while standing still.');
+  }
+
+  log.push(`${attacker.username}${cheatBoost ? ' landed a doubled cheat strike' : ' struck'} ${defender.username} for ${baseDamage} HP.`);
+  return { target: defender, amount: baseDamage };
+}
+
+function findWinner(room) {
+  const living = room.players.filter((player) => player.hp > 0);
+  if (living.length === 2) return undefined;
+  if (living.length === 0) return null;
+  return living[0].playerIndex;
+}
+
+function decideWinnerByHp(room) {
+  const [p1, p2] = room.players;
+  if (p1.hp === p2.hp) return null;
+  return p1.hp > p2.hp ? p1.playerIndex : p2.playerIndex;
 }
 
 function finishGame(io, room, winnerIndex, reason) {
   if (!room || room.ended) return;
 
+  if (room.turnTimer) {
+    clearTimeout(room.turnTimer);
+    room.turnTimer = null;
+  }
+  if (room.roundTimer) {
+    clearTimeout(room.roundTimer);
+    room.roundTimer = null;
+  }
   room.ended = true;
   room.phase = 'gameover';
 
@@ -330,9 +474,27 @@ function finishGame(io, room, winnerIndex, reason) {
 
   updateScoreboard(winner, loser);
   const stats = serializeRoomStats(room, winnerIndex, reason);
+  stats.turnsPlayed = room.turnNumber;
+  stats.lastRound = room.lastRound;
   io.to(room.id).emit('gameOver', stats);
 
-  setTimeout(() => cleanupRoom(room.id), 5000);
+  room.cleanupTimer = setTimeout(() => cleanupRoom(room.id), 30000);
+}
+
+function serializeRoomState(room, playerIndex) {
+  return {
+    roomId: room.id,
+    phase: room.phase,
+    startedAt: room.battleStartedAt,
+    playerIndex,
+    players: publicPlayers(room),
+    turnNumber: room.turnNumber,
+    turnDeadline: room.turnDeadline,
+    turnDurationMs: room.turnDurationMs,
+    maxTurns: room.maxTurns,
+    pendingPlayers: Array.from(room.pendingActions.keys()).sort((a, b) => a - b),
+    lastRound: room.lastRound
+  };
 }
 
 function publicPlayers(room) {
@@ -345,8 +507,27 @@ function publicPlayers(room) {
     direction: player.direction,
     frame: player.frame,
     ready: player.ready,
+    actionsRemaining: { ...player.actionsRemaining },
     stats: player.stats
   }));
+}
+
+function validateActionAvailability(player, action) {
+  if (action === 'attack' && player.actionsRemaining.attack <= 0) {
+    return 'You have no attacks left.';
+  }
+  if (action === 'defend' && player.actionsRemaining.defend <= 0) {
+    return 'You have already used defend.';
+  }
+  if (action === 'dodge' && player.actionsRemaining.dodge <= 0) {
+    return 'You have already used dodge.';
+  }
+  return null;
+}
+
+function normalizeAction(action) {
+  const value = typeof action === 'string' ? action.trim().toLowerCase() : '';
+  return ACTIONS.has(value) ? value : null;
 }
 
 function clampNumber(value, min, max, fallback) {

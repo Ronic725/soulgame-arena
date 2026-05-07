@@ -14,13 +14,16 @@ const ASSET_DEFS = {
   player2: { src: '/assets/sprites/player_blue_sprite.png', transparentBlack: true },
   lawn: { src: '/assets/tiles/lawn.png' },
   firebird: { src: '/assets/tiles/hkust_firebird.png', transparentBlack: true },
-  shaw: { src: '/assets/tiles/hkust_shaw.png', transparentBlack: true }
+  shaw: { src: '/assets/tiles/hkust_shaw.png' }
 };
 const assets = loadAssets(ASSET_DEFS);
 const WORLD = { width: 2000, height: 1400 };
 const ARENA = { x: 900, y: 600, width: 200, height: 200 };
 const keys = new Set();
 const players = new Map();
+const lobbyAudio = new Audio('/assets/audio/lobby-bgm.mp3');
+let audioContext = null;
+let audioUnlocked = false;
 let localIndex = Number(sessionStorage.getItem('sba_playerIndex') || match.playerIndex || 1);
 let localPlayer = {
   playerIndex: localIndex,
@@ -45,6 +48,51 @@ if (!roomId) {
 function setStatus(message) {
   statusMessage = message;
   statusEl.textContent = message;
+}
+
+function getAudioContext() {
+  if (!audioContext) {
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  return audioContext;
+}
+
+function unlockAudio() {
+  const audio = getAudioContext();
+  if (audio.state === 'suspended') {
+    audio.resume();
+  }
+  audioUnlocked = true;
+  startLobbyBgm();
+}
+
+function startLobbyBgm() {
+  if (!audioUnlocked) return;
+  lobbyAudio.loop = true;
+  lobbyAudio.volume = 0.35;
+  lobbyAudio.play().catch(() => {});
+}
+
+function playLobbyChime(freqA = 523.25, freqB = 659.25, duration = 0.4, gainValue = 0.03) {
+  if (!audioUnlocked) return;
+  const audio = getAudioContext();
+  const now = audio.currentTime;
+  const a = audio.createOscillator();
+  const b = audio.createOscillator();
+  const gain = audio.createGain();
+  a.type = 'triangle';
+  b.type = 'sine';
+  a.frequency.setValueAtTime(freqA, now);
+  b.frequency.setValueAtTime(freqB, now);
+  gain.gain.setValueAtTime(gainValue, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  a.connect(gain);
+  b.connect(gain);
+  gain.connect(audio.destination);
+  a.start(now);
+  b.start(now);
+  a.stop(now + duration);
+  b.stop(now + duration);
 }
 
 function loadAssets(defs) {
@@ -79,6 +127,7 @@ function makeBlackTransparent(image) {
 socket.emit('joinRoom', { roomId });
 
 socket.on('roomState', ({ playerIndex, players: roomPlayers }) => {
+  unlockAudio();
   localIndex = playerIndex;
   sessionStorage.setItem('sba_playerIndex', String(playerIndex));
   roomPlayers.forEach((player) => players.set(player.playerIndex, { ...player }));
@@ -106,9 +155,15 @@ socket.on('readyState', ({ players: states }) => {
   });
   const opponent = [...players.values()].find((player) => player.playerIndex !== localIndex);
   setStatus(opponent && opponent.ready ? 'Both souls are ready...' : 'Waiting for opponent...');
+  if (opponent && opponent.ready) {
+    playLobbyChime(659.25, 783.99, 0.5, 0.035);
+  }
 });
 
 socket.on('battleStart', ({ roomId: nextRoomId, players: roomPlayers }) => {
+  playLobbyChime(783.99, 987.77, 0.55, 0.05);
+  lobbyAudio.pause();
+  lobbyAudio.currentTime = 0;
   sessionStorage.setItem('sba_match', JSON.stringify({ roomId: nextRoomId, playerIndex: localIndex, players: roomPlayers }));
   window.location.href = `/battle.html?room=${encodeURIComponent(nextRoomId)}`;
 });
@@ -117,8 +172,12 @@ socket.on('roomError', () => {
   setStatus('Room expired. Return to the main menu.');
 });
 
-window.addEventListener('keydown', (event) => keys.add(event.key.toLowerCase()));
+window.addEventListener('keydown', (event) => {
+  unlockAudio();
+  keys.add(event.key.toLowerCase());
+});
 window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
+window.addEventListener('pointerdown', unlockAudio, { once: true });
 
 function update(dt, now) {
   if (!localPlayer) return;
@@ -293,12 +352,16 @@ function drawPlayerSprite(player, color) {
   const rows = 4;
   const frame = Math.max(0, Math.min(cols - 1, player.frame || 0));
   const row = directionRows[player.direction] || 0;
-  const frameWidth = asset.image.width / cols;
-  const frameHeight = asset.image.height / rows;
+  const frameWidth = Math.round(asset.image.width / cols);
+  const frameHeight = Math.round(asset.image.height / rows);
+  const sx = frame * frameWidth;
+  const sy = row * frameHeight;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(
     asset.image,
-    frame * frameWidth,
-    row * frameHeight,
+    sx,
+    sy,
     frameWidth,
     frameHeight,
     player.x - 22,
@@ -306,6 +369,7 @@ function drawPlayerSprite(player, color) {
     44,
     44
   );
+  ctx.restore();
 }
 
 function drawHeart(x, y, color, scale) {
